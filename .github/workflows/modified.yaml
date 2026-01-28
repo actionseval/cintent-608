@@ -1,0 +1,154 @@
+name: Test and Build
+
+# CINTENT >> MANUAL_TRIGGER
+# on:
+#   pull_request:
+#     types: [opened, synchronize, reopened]
+#   workflow_call:
+on: [repository_dispatch, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+
+  tests:
+    # CINTENT >> CHANGE_VERSION
+    # runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    # CINTENT >> INSERT_CINTENT
+    - uses: JavidDitty/setup-cintent@3e5b2faf83a2ad32c22a1cd0f86f5f20ea53a5ab
+    - name: Python Version
+      run: python --version
+    - name: Update Pip
+      run: python -m pip install --upgrade pip
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Install rsatoolbox
+      run: pip install .
+    - name: Install test dependencies
+      run: pip install -r tests/requirements.txt
+    - name: Skeleton tests
+      run: python -m unittest -v rsatoolbox.test
+    - name: Unit tests
+      run: pytest
+    # CINTENT >> INSERT_CINTENT
+    - name: Upload CIntent Artifacts
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ env.CINTENT_ARTIFACT_NAME }}
+        path: ${{ env.CINTENT_LOGS }}
+
+  source:
+    needs: tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        # CINTENT >> REMOVE_MATRIX
+        # python-version: ['3.9', '3.10', '3.11', '3.12', '3.13']
+        # os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ['3.13']
+        os: [ubuntu-latest]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+    # CINTENT >> INSERT_CINTENT
+    - uses: JavidDitty/setup-cintent@3e5b2faf83a2ad32c22a1cd0f86f5f20ea53a5ab
+    - name: Python Version
+      run: python --version
+    - name: Update Pip
+      run: python -m pip install --upgrade pip
+    - name: Install Build
+      run: pip install build setuptools
+    - name: Build package
+      run: python -m build --sdist
+    - name: Install rsatoolbox (Linux, Mac)
+      run: pip install dist/*
+      if: matrix.os != 'windows-latest'
+    - name: Install rsatoolbox (Windows)
+      run: |
+        $sdistfname = Get-ChildItem dist -Name
+        pip install dist/$sdistfname
+      if: matrix.os == 'windows-latest'
+    - name: Install test dependencies
+      run: pip install -r tests/requirements.txt
+    - name: Skeleton tests
+      run: python -m unittest -v rsatoolbox.test
+    - name: Unit tests
+      run: pytest
+    - name: Check package compliance
+      run: |
+        pip install -q twine
+        twine check dist/*
+    # CINTENT >> REMOVE_UPLOAD
+    # - name: Store artifact
+    #   uses: actions/upload-artifact@v4
+    #   with:
+    #     name: source-${{ matrix.os }}-${{ matrix.python-version }}
+    #     path: dist/*
+    #     if-no-files-found: error
+    #     retention-days: 1
+    # CINTENT >> INSERT_CINTENT
+    - name: Upload CIntent Artifacts
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ env.CINTENT_ARTIFACT_NAME }}
+        path: ${{ env.CINTENT_LOGS }}
+
+  binaries:
+    needs: tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        # CINTENT >> REMOVE_MATRIX
+        # os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    # CINTENT >> INSERT_CINTENT
+    - uses: JavidDitty/setup-cintent@3e5b2faf83a2ad32c22a1cd0f86f5f20ea53a5ab
+    - name: Python Version
+      run: python --version
+    - name: Update Pip
+      run: python -m pip install --upgrade pip
+    - name: Install cibuildwheel
+      run: python -m pip install cibuildwheel==3.0.0
+    - name: Build wheels
+      run: python -m cibuildwheel --output-dir dist
+    - name: Check package compliance
+      run: |
+        pip install -q twine
+        twine check dist/*
+    # CINTENT >> REMOVE_UPLOAD
+    # - name: Store artifact
+    #   uses: actions/upload-artifact@v4
+    #   with:
+    #     name: wheels-${{ matrix.os }}
+    #     path: dist/*.whl
+    #     if-no-files-found: error
+    #     retention-days: 1
+    # CINTENT >> INSERT_CINTENT
+    - name: Upload CIntent Artifacts
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ env.CINTENT_ARTIFACT_NAME }}
+        path: ${{ env.CINTENT_LOGS }}
